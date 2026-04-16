@@ -6,6 +6,7 @@ import { getRefCode, getSessionId } from "@/lib/tracking";
 import { captureServerEvent } from "@/lib/posthog";
 import { affiliateProfiles } from "@/lib/db/schema";
 import { ensureVisitorSession } from "@/lib/session";
+import { parseJson, LeadActionSchema } from "@/lib/validation";
 
 function normalizeLeadData(data?: Record<string, unknown>) {
   const known: Record<string, unknown> = {};
@@ -60,13 +61,13 @@ export async function POST(request: NextRequest) {
   const sessionId = getSessionId(cookieHeader) ?? undefined;
   const refCode = getRefCode(cookieHeader) ?? undefined;
 
-  const body = await request.json();
-  const { action, leadId, step, data } = body as {
-    action: "start" | "step" | "submit" | "abandon";
-    leadId?: string;
-    step?: number;
-    data?: Record<string, unknown>;
-  };
+  const parsed = await parseJson(request, LeadActionSchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const { action } = body;
+  const leadId = "leadId" in body ? body.leadId : undefined;
+  const step = "step" in body ? body.step : undefined;
+  const data = "data" in body ? body.data : undefined;
 
   // Look up affiliate from ref code
   let affiliateId: string | undefined;

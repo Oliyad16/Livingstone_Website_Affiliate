@@ -3,6 +3,7 @@ import { getAuthSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { affiliateProfiles, commissionRules, commissionRuleHistory, eventLog } from "@/lib/db/schema";
 import { eq, and, isNull } from "drizzle-orm";
+import { parseJson, AdminUpdateAffiliateSchema } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
   const session = await getAuthSession(request.headers);
@@ -10,8 +11,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { affiliateId, status, commissionRate } = await request.json();
-  if (!affiliateId) return NextResponse.json({ error: "Missing affiliateId" }, { status: 400 });
+  const parsed = await parseJson(request, AdminUpdateAffiliateSchema);
+  if (!parsed.ok) return parsed.response;
+  const { affiliateId, status, commissionRate } = parsed.data;
 
   // Update status
   if (status) {

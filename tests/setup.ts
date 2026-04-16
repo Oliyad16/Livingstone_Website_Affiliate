@@ -5,8 +5,9 @@
  * `beforeEach` so tests stay isolated and discoverable.
  */
 
-// Default to a deterministic NODE_ENV for tests.
-process.env.NODE_ENV = process.env.NODE_ENV ?? "test";
+// Default to a deterministic NODE_ENV for tests. Use bracket assignment
+// so we don't trip over @types/node marking NODE_ENV as readonly.
+(process.env as Record<string, string>).NODE_ENV ??= "test";
 
 // Minimal env vars used by modules at import time. Tests that need
 // real values should set their own (per-test) before importing.

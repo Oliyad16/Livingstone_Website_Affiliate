@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { eventLog } from "@/lib/db/schema";
 import { updateAffiliate, approvePayout, triggerPayoutBatch } from "@/lib/mcp/write-tools";
+import { parseJson, McpWriteEnvelopeSchema } from "@/lib/validation";
 
 // MCP Write endpoint — requires ADMIN service key (never expose to clients)
 // Header: Authorization: Bearer <MCP_WRITE_API_KEY>
 function authenticate(request: NextRequest): boolean {
+  const expected = process.env.MCP_WRITE_API_KEY;
+  if (!expected) return false; // refuse to authenticate when key is unset
   const auth = request.headers.get("authorization");
-  return auth === `Bearer ${process.env.MCP_WRITE_API_KEY}`;
+  return auth === `Bearer ${expected}`;
 }
 
 export async function POST(request: NextRequest) {
@@ -15,10 +18,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await request.json();
-  const { tool, args = {} } = body as { tool: string; args?: Record<string, unknown> };
+  const parsed = await parseJson(request, McpWriteEnvelopeSchema);
+  if (!parsed.ok) return parsed.response;
 
-  // Log every write action to audit trail
+  // Audit-log every well-formed call. Validation failures are NOT
+  // logged here on purpose — they're attacker noise; the 400 response
+  // is enough signal for legit clients.
+  const { tool, args } = parsed.data;
   await db.insert(eventLog).values({
     eventName: `mcp_write:${tool}`,
     metadata: { args, actor: "mcp_agent" },
@@ -27,24 +33,13 @@ export async function POST(request: NextRequest) {
   try {
     switch (tool) {
       case "update_affiliate":
-        return NextResponse.json({
-          result: await updateAffiliate(
-            args as { affiliateId: string; status?: "active" | "suspended"; commissionRateBps?: number }
-          ),
-        });
+        return NextResponse.json({ result: await updateAffiliate(args) });
 
       case "approve_payout":
-        return NextResponse.json({
-          result: await approvePayout(args as { requestId: string }),
-        });
+        return NextResponse.json({ result: await approvePayout(args) });
 
       case "trigger_payout_batch":
-        return NextResponse.json({
-          result: await triggerPayoutBatch(args as { requestIds: string[] }),
-        });
-
-      default:
-        return NextResponse.json({ error: `Unknown tool: ${tool}` }, { status: 400 });
+        return NextResponse.json({ result: await triggerPayoutBatch(args) });
     }
   } catch (err: unknown) {
     return NextResponse.json(

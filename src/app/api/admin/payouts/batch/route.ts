@@ -11,6 +11,7 @@ import {
   eventLog,
 } from "@/lib/db/schema";
 import { eq, inArray, and, asc } from "drizzle-orm";
+import { parseJson, AdminPayoutBatchSchema } from "@/lib/validation";
 
 // POST /api/admin/payouts/batch
 // Body: { requestIds: string[] }
@@ -20,8 +21,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { requestIds } = await request.json() as { requestIds: string[] };
-  if (!requestIds?.length) return NextResponse.json({ error: "No request IDs" }, { status: 400 });
+  const parsed = await parseJson(request, AdminPayoutBatchSchema);
+  if (!parsed.ok) return parsed.response;
+  const { requestIds } = parsed.data;
 
   // Load payout requests
   const requests = await db.query.payoutRequests.findMany({

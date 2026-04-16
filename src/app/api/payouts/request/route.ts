@@ -3,6 +3,7 @@ import { getAuthSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { payoutRequests, eventLog, affiliateProfiles, commissionLedger } from "@/lib/db/schema";
 import { eq, and, sum } from "drizzle-orm";
+import { parseJson, PayoutRequestSchema } from "@/lib/validation";
 
 const MIN_PAYOUT_CENTS = 5000; // $50 minimum
 
@@ -10,10 +11,9 @@ export async function POST(request: NextRequest) {
   const session = await getAuthSession(request.headers);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { amountCents } = await request.json();
-  if (!amountCents || typeof amountCents !== "number" || amountCents <= 0) {
-    return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
-  }
+  const parsed = await parseJson(request, PayoutRequestSchema);
+  if (!parsed.ok) return parsed.response;
+  const { amountCents } = parsed.data;
 
   if (amountCents < MIN_PAYOUT_CENTS) {
     return NextResponse.json(
