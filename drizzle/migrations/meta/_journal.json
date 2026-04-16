@@ -8,6 +8,20 @@
       "when": 1774924555502,
       "tag": "0000_smiling_mojo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1775057436000,
+      "tag": "0001_better_auth_text_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1776315224000,
+      "tag": "0002_reconciliation_queue",
+      "breakpoints": true
     }
   ]
 }

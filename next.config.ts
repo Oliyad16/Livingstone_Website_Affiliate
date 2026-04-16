@@ -6,6 +6,13 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
   },
   serverExternalPackages: ["posthog-node", "postgres"],
+  // Next 16 walks up the tree and picks the first package-lock it
+  // finds, which in our Cowork sandbox is the workspace-level one.
+  // Pin the root explicitly so Turbopack doesn't emit a warning and
+  // doesn't risk misreading dependencies.
+  turbopack: {
+    root: __dirname,
+  },
 };
 
 /**
@@ -39,5 +46,9 @@ export default withSentryConfig(nextConfig, {
   // we don't want to leak source. (Sentry 10 renamed the v9
   // `hideSourceMaps` flag to this nested option.)
   sourcemaps: { deleteSourcemapsAfterUpload: true },
-  disableLogger: true,
+  // `disableLogger: true` was the Sentry v9 knob. In v10 the
+  // recommended replacement is Webpack's tree-shaking hint — skipped
+  // here because the warning even notes it's a no-op under Turbopack
+  // (Next 16's default bundler), so the Sentry SDK already strips its
+  // own debug logs in production builds without extra config.
 });
