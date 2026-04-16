@@ -4,9 +4,13 @@ import {
   commissionRules,
   commissionRuleHistory,
   payoutRequests,
+  payoutBatches,
+  payoutBatchItems,
+  commissionLedger,
+  reconciliationQueue,
   eventLog,
 } from "@/lib/db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, inArray, asc } from "drizzle-orm";
 import { stripe } from "@/lib/stripe";
 
 // All write tools log to event_log with actor = "mcp_agent"
@@ -77,11 +81,11 @@ export async function approvePayout(args: { requestId: string }) {
 }
 
 // ── Tool: trigger_payout_batch ────────────────────────────────────────────────
-// Delegates to the batch API logic inline
+//
+// Mirrors the same transactional + reconciliation guarantees as
+// /api/admin/payouts/batch. See that route's header comment for the
+// full rationale (B4 fix).
 export async function triggerPayoutBatch(args: { requestIds: string[] }) {
-  const { payoutBatches, payoutBatchItems, commissionLedger } = await import("@/lib/db/schema");
-  const { inArray } = await import("drizzle-orm");
-
   const requests = await db.query.payoutRequests.findMany({
     where: and(
       inArray(payoutRequests.id, args.requestIds),
@@ -92,53 +96,162 @@ export async function triggerPayoutBatch(args: { requestIds: string[] }) {
   if (!requests.length) return { error: "No approved requests found" };
 
   const total = requests.reduce((s, r) => s + r.amountCents, 0);
-  // MCP-triggered batches have no human actor; initiatedBy is nullable for machine triggers
   const [batch] = await db
     .insert(payoutBatches)
     .values({ status: "processing", totalAmountCents: total })
     .returning();
 
-  const results = [];
+  const results: Array<
+    | { affiliateId: string; success: true; transferId: string }
+    | { affiliateId: string; error: string }
+  > = [];
+
   for (const req of requests) {
     const affiliate = await db.query.affiliateProfiles.findFirst({
       where: eq(affiliateProfiles.id, req.affiliateId),
     });
-    if (!affiliate?.stripeAccountId) {
-      results.push({ affiliateId: req.affiliateId, error: "No Stripe account" });
-      continue;
-    }
-    try {
-      const transfer = await stripe.transfers.create({
-        amount: req.amountCents,
-        currency: "usd",
-        destination: affiliate.stripeAccountId,
-      });
-      const commissions = await db.query.commissionLedger.findMany({
-        where: and(
-          eq(commissionLedger.affiliateId, req.affiliateId),
-          eq(commissionLedger.status, "approved")
-        ),
-        columns: { id: true },
-      });
+    if (!affiliate?.stripeAccountId || !affiliate.stripeOnboardingComplete) {
       await db.insert(payoutBatchItems).values({
         batchId: batch.id,
         affiliateId: req.affiliateId,
-        commissionIds: commissions.map((c) => c.id),
+        commissionIds: [],
         amountCents: req.amountCents,
-        stripeTransferId: transfer.id,
-        status: "completed",
+        status: "failed",
       });
-      if (commissions.length) {
-        await db
-          .update(commissionLedger)
-          .set({ status: "paid" })
-          .where(inArray(commissionLedger.id, commissions.map((c) => c.id)));
+      results.push({ affiliateId: req.affiliateId, error: "No connected Stripe account" });
+      continue;
+    }
+
+    // Pre-select commissions to mark paid (FIFO).
+    const allApproved = await db.query.commissionLedger.findMany({
+      where: and(
+        eq(commissionLedger.affiliateId, req.affiliateId),
+        eq(commissionLedger.status, "approved")
+      ),
+      columns: { id: true, amountCents: true },
+      orderBy: (t) => [asc(t.createdAt)],
+    });
+    const commissionIds: string[] = [];
+    let accumulated = 0;
+    for (const c of allApproved) {
+      if (accumulated >= req.amountCents) break;
+      commissionIds.push(c.id);
+      accumulated += c.amountCents;
+    }
+
+    let transferId: string;
+    try {
+      const transfer = await stripe.transfers.create(
+        {
+          amount: req.amountCents,
+          currency: "usd",
+          destination: affiliate.stripeAccountId,
+          metadata: {
+            payout_request_id: req.id,
+            affiliate_id: req.affiliateId,
+            batch_id: batch.id,
+            actor: MCP_ACTOR,
+          },
+        },
+        { idempotencyKey: `payout_request:${req.id}` }
+      );
+      transferId = transfer.id;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Stripe transfer failed";
+      await db.insert(payoutBatchItems).values({
+        batchId: batch.id,
+        affiliateId: req.affiliateId,
+        commissionIds,
+        amountCents: req.amountCents,
+        status: "failed",
+      });
+      await db.insert(eventLog).values({
+        eventName: "payout_failed",
+        affiliateId: req.affiliateId,
+        metadata: { error: message, batch_id: batch.id, payout_request_id: req.id, actor: MCP_ACTOR },
+      });
+      results.push({ affiliateId: req.affiliateId, error: message });
+      continue;
+    }
+
+    try {
+      await db.transaction(async (tx) => {
+        await tx.insert(payoutBatchItems).values({
+          batchId: batch.id,
+          affiliateId: req.affiliateId,
+          commissionIds,
+          amountCents: req.amountCents,
+          stripeTransferId: transferId,
+          status: "completed",
+        });
+        if (commissionIds.length) {
+          await tx
+            .update(commissionLedger)
+            .set({ status: "paid" })
+            .where(inArray(commissionLedger.id, commissionIds));
+        }
+        await tx
+          .update(payoutRequests)
+          .set({ status: "paid", reviewedAt: new Date() })
+          .where(eq(payoutRequests.id, req.id));
+        await tx.insert(eventLog).values({
+          eventName: "payout_released",
+          affiliateId: req.affiliateId,
+          metadata: {
+            stripe_transfer_id: transferId,
+            amount_cents: req.amountCents,
+            batch_id: batch.id,
+            payout_request_id: req.id,
+            actor: MCP_ACTOR,
+          },
+        });
+      });
+      results.push({ affiliateId: req.affiliateId, success: true, transferId });
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : "DB write failed after transfer";
+      try {
+        await db.insert(reconciliationQueue).values({
+          kind: "transfer_succeeded_db_failed",
+          status: "pending",
+          affiliateId: req.affiliateId,
+          payoutRequestId: req.id,
+          batchId: batch.id,
+          stripeTransferId: transferId,
+          amountCents: req.amountCents,
+          errorMessage,
+          metadata: { commission_ids: commissionIds, actor: MCP_ACTOR },
+        });
+      } catch {
+        console.error(
+          "[mcp:trigger_payout_batch] CRITICAL: failed to enqueue reconciliation row",
+          { transferId, payoutRequestId: req.id, originalError: errorMessage }
+        );
       }
-      results.push({ affiliateId: req.affiliateId, success: true });
-    } catch (e: unknown) {
-      results.push({ affiliateId: req.affiliateId, error: e instanceof Error ? e.message : "Error" });
+      await db.insert(eventLog).values({
+        eventName: "payout_reconciliation_required",
+        affiliateId: req.affiliateId,
+        metadata: {
+          stripe_transfer_id: transferId,
+          payout_request_id: req.id,
+          batch_id: batch.id,
+          error: errorMessage,
+          actor: MCP_ACTOR,
+        },
+      });
+      results.push({
+        affiliateId: req.affiliateId,
+        error: `Transfer ${transferId} succeeded but DB update failed — reconciliation queued`,
+      });
     }
   }
+
+  const allSucceeded = results.every(
+    (r): r is { affiliateId: string; success: true; transferId: string } => "success" in r
+  );
+  await db
+    .update(payoutBatches)
+    .set({ status: allSucceeded ? "completed" : "failed", completedAt: new Date() })
+    .where(eq(payoutBatches.id, batch.id));
 
   return { batchId: batch.id, results };
 }

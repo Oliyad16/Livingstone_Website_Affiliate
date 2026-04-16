@@ -55,6 +55,22 @@ export const payoutBatchItemStatusEnum = pgEnum("payout_batch_item_status", [
   "completed",
   "failed",
 ]);
+export const reconciliationStatusEnum = pgEnum("reconciliation_status", [
+  "pending", // needs operator attention
+  "resolved", // operator confirmed the inconsistency was reconciled
+  "abandoned", // operator confirmed no action needed (e.g. duplicate alert)
+]);
+export const reconciliationKindEnum = pgEnum("reconciliation_kind", [
+  // Stripe transfer succeeded but DB writes failed — money sent, ledger
+  // does not reflect it yet. Operator must verify and re-mark commissions
+  // paid + payout request paid by hand (or via re-run).
+  "transfer_succeeded_db_failed",
+  // DB transaction reported success but Stripe webhook later said the
+  // transfer reversed/failed. Operator must roll back the ledger state.
+  "transfer_reversed_after_db_commit",
+  // Catch-all for anything else worth flagging.
+  "other",
+]);
 
 // ─── Identity & Sessions ──────────────────────────────────────────────────────
 
@@ -329,6 +345,50 @@ export const payoutBatchItems = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [index("batch_items_batch_idx").on(t.batchId)]
+);
+
+// ─── Reconciliation Queue ─────────────────────────────────────────────────────
+//
+// Append-only record of payout-pipeline inconsistencies that need
+// operator action. The most important case is "Stripe accepted the
+// transfer but our DB writes failed" — we MUST NOT silently retry
+// the transfer (double-pay) or silently mark the payout as paid
+// without verifying. Operators read this table, reconcile by hand
+// or via tooling, and mark rows resolved.
+
+export const reconciliationQueue = pgTable(
+  "reconciliation_queue",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: reconciliationKindEnum("kind").notNull(),
+    status: reconciliationStatusEnum("status").notNull().default("pending"),
+
+    // Who/what is affected — all nullable because some kinds don't
+    // have all of these.
+    affiliateId: uuid("affiliate_id").references(() => affiliateProfiles.id, {
+      onDelete: "set null",
+    }),
+    payoutRequestId: uuid("payout_request_id").references(() => payoutRequests.id, {
+      onDelete: "set null",
+    }),
+    batchId: uuid("batch_id").references(() => payoutBatches.id, { onDelete: "set null" }),
+    stripeTransferId: text("stripe_transfer_id"),
+    amountCents: integer("amount_cents"),
+
+    // Diagnostics
+    errorMessage: text("error_message"),
+    metadata: jsonb("metadata"),
+
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at"),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolutionNotes: text("resolution_notes"),
+  },
+  (t) => [
+    index("reconciliation_status_idx").on(t.status),
+    index("reconciliation_kind_idx").on(t.kind),
+    index("reconciliation_created_idx").on(t.createdAt),
+  ]
 );
 
 // ─── Event Log ────────────────────────────────────────────────────────────────
