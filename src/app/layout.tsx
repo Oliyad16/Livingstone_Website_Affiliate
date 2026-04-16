@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Living Stone Solutions — Affiliate Channel",
     description: "We build your website free. Pay only when you're ready to grow.",
-    images: ["/logo.png"],
+    images: ["/logo-social.png"],
   },
 };
 

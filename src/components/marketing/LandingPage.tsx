@@ -210,7 +210,7 @@ export function LandingPage() {
           <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
             <Link href="/" className="flex items-center gap-3">
               <Image
-                src="/logo.png"
+                src="/logo-mark.png"
                 alt="Living Stone Solutions"
                 width={44}
                 height={44}
@@ -337,7 +337,7 @@ export function LandingPage() {
                       <div className="rounded-[1.3rem] bg-[linear-gradient(160deg,#173d6d_0%,#204b7d_45%,#8aa17f_100%)] p-5 text-white">
                         <div className="flex items-center gap-3">
                           <Image
-                            src="/logo.png"
+                            src="/logo-mark.png"
                             alt="Living Stone Solutions crest"
                             width={44}
                             height={44}

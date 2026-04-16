@@ -18,7 +18,7 @@ export function BrandLogo({ size = "md", showText = true, className = "" }: Bran
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <Image
-        src="/logo.png"
+        src="/logo-mark.png"
         alt="Living Stone Solutions"
         width={px}
         height={px}

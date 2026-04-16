@@ -9,16 +9,16 @@ export function AffiliateLandingPage() {
       <header className="fixed top-0 left-0 right-0 z-50 bg-[#f8f7f4]/90 backdrop-blur-md border-b border-black/6">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Image src="/logo.png" alt="Living Stone Solutions" width={32} height={32} style={{ width: 32, height: 32 }} className="rounded-lg object-cover" />
+            <Image src="/logo-mark.png" alt="Living Stone Solutions" width={32} height={32} style={{ width: 32, height: 32 }} className="rounded-lg object-cover" />
             <div>
               <span className="font-bold text-sm tracking-tight text-[#0f1f3d]">Living Stone Solutions</span>
               <span className="block text-[10px] text-[#0f1f3d]/40 uppercase tracking-widest leading-none">Affiliate Program</span>
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/login" className="text-sm text-[#0f1f3d]/60 hover:text-[#0f1f3d] transition-colors">Sign in</Link>
+            <Link href="/login" className="text-sm text-[#0f1f3d]/60 hover:text-[#0f1f3d] transition-colors">Already a partner? Sign in</Link>
             <Link href="/register" className="text-sm bg-[#0f1f3d] text-white px-4 py-2 rounded-full hover:bg-[#1a3a6b] transition-colors">
-              Join program
+              Become an affiliate
             </Link>
           </div>
         </div>
@@ -66,7 +66,7 @@ export function AffiliateLandingPage() {
               Become an affiliate
               <span className="transition-transform group-hover:translate-x-1">→</span>
             </Link>
-            <Link href="/login" className="text-white/50 text-sm hover:text-white/80 transition-colors underline underline-offset-4">
+            <Link href="/login" className="text-white/50 text-sm font-medium hover:text-white/80 transition-colors underline underline-offset-4">
               Already a partner? Sign in
             </Link>
           </div>
@@ -76,7 +76,7 @@ export function AffiliateLandingPage() {
         <div className="border-t border-white/8 bg-white/[0.02]">
           <div className="max-w-6xl mx-auto px-6 py-6 grid grid-cols-2 md:grid-cols-4 gap-6">
             {[
-              { value: "Up to 20%", label: "recurring commission" },
+              { value: "15%", label: "recurring commission" },
               { value: "30 days", label: "attribution window" },
               { value: "Monthly", label: "payout schedule" },
               { value: "Real-time", label: "dashboard tracking" },
@@ -141,22 +141,22 @@ export function AffiliateLandingPage() {
               {
                 plan: "Starter",
                 price: "$29/mo",
-                commission: "20%",
-                monthly: "$5.80",
+                commission: "15%",
+                monthly: "$4.35",
                 highlight: false,
               },
               {
                 plan: "Growth",
                 price: "$49/mo",
-                commission: "20%",
-                monthly: "$9.80",
+                commission: "15%",
+                monthly: "$7.35",
                 highlight: true,
               },
               {
                 plan: "Pro",
                 price: "$79/mo",
-                commission: "20%",
-                monthly: "$15.80",
+                commission: "15%",
+                monthly: "$11.85",
                 highlight: false,
               },
             ].map(({ plan, price, commission, monthly, highlight }) => (
@@ -275,7 +275,7 @@ export function AffiliateLandingPage() {
       <footer className="border-t border-black/8 bg-[#f8f7f4]">
         <div className="max-w-6xl mx-auto px-6 py-10 flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Image src="/logo.png" alt="Living Stone Solutions" width={24} height={24} style={{ width: 24, height: 24 }} className="rounded object-cover opacity-70" />
+            <Image src="/logo-mark.png" alt="Living Stone Solutions" width={24} height={24} style={{ width: 24, height: 24 }} className="rounded object-cover opacity-70" />
             <span className="text-sm text-[#0f1f3d]/40">Living Stone Solutions Affiliate Program</span>
           </div>
           <div className="flex items-center gap-6 text-sm text-[#0f1f3d]/40">
