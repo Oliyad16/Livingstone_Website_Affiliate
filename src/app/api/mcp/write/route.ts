@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { eventLog } from "@/lib/db/schema";
 import { updateAffiliate, approvePayout, triggerPayoutBatch } from "@/lib/mcp/write-tools";
 import { parseJson, McpWriteEnvelopeSchema } from "@/lib/validation";
+import { enforceRateLimit, clientIp } from "@/lib/rate-limit";
 
 // MCP Write endpoint — requires ADMIN service key (never expose to clients)
 // Header: Authorization: Bearer <MCP_WRITE_API_KEY>
@@ -17,6 +18,12 @@ export async function POST(request: NextRequest) {
   if (!authenticate(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // Rate-limit per-IP (the API key is shared across all MCP agents,
+  // so per-key would be too coarse). 60/min still gives plenty of
+  // headroom for batched bulk operations.
+  const limited = await enforceRateLimit("mcpWrite", `ip:${clientIp(request)}`);
+  if (limited) return limited;
 
   const parsed = await parseJson(request, McpWriteEnvelopeSchema);
   if (!parsed.ok) return parsed.response;

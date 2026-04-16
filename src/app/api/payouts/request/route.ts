@@ -4,12 +4,16 @@ import { db } from "@/lib/db";
 import { payoutRequests, eventLog, affiliateProfiles, commissionLedger } from "@/lib/db/schema";
 import { eq, and, sum } from "drizzle-orm";
 import { parseJson, PayoutRequestSchema } from "@/lib/validation";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const MIN_PAYOUT_CENTS = 5000; // $50 minimum
 
 export async function POST(request: NextRequest) {
   const session = await getAuthSession(request.headers);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const limited = await enforceRateLimit("payoutRequest", `u:${session.user.id}`);
+  if (limited) return limited;
 
   const parsed = await parseJson(request, PayoutRequestSchema);
   if (!parsed.ok) return parsed.response;

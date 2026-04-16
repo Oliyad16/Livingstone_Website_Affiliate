@@ -4,12 +4,16 @@ import { db } from "@/lib/db";
 import { affiliateProfiles, commissionRules, commissionRuleHistory, eventLog } from "@/lib/db/schema";
 import { eq, and, isNull } from "drizzle-orm";
 import { parseJson, AdminUpdateAffiliateSchema } from "@/lib/validation";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   const session = await getAuthSession(request.headers);
   if (!session || session.user.role !== "admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+
+  const limited = await enforceRateLimit("authMutating", `u:${session.user.id}`);
+  if (limited) return limited;
 
   const parsed = await parseJson(request, AdminUpdateAffiliateSchema);
   if (!parsed.ok) return parsed.response;

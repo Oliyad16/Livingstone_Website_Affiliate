@@ -7,6 +7,7 @@ import { captureServerEvent } from "@/lib/posthog";
 import { affiliateProfiles } from "@/lib/db/schema";
 import { ensureVisitorSession } from "@/lib/session";
 import { parseJson, LeadActionSchema } from "@/lib/validation";
+import { enforceRateLimit, clientIp } from "@/lib/rate-limit";
 
 function normalizeLeadData(data?: Record<string, unknown>) {
   const known: Record<string, unknown> = {};
@@ -60,6 +61,14 @@ export async function POST(request: NextRequest) {
   const cookieHeader = request.headers.get("cookie");
   const sessionId = getSessionId(cookieHeader) ?? undefined;
   const refCode = getRefCode(cookieHeader) ?? undefined;
+
+  // Rate-limit by visitor session if we have one (prevents one user
+  // burning the per-IP budget for everyone behind a NAT), else IP.
+  const limited = await enforceRateLimit(
+    "leadCapture",
+    sessionId ? `s:${sessionId}` : `ip:${clientIp(request)}`
+  );
+  if (limited) return limited;
 
   const parsed = await parseJson(request, LeadActionSchema);
   if (!parsed.ok) return parsed.response;

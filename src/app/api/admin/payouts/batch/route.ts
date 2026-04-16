@@ -12,6 +12,7 @@ import {
 } from "@/lib/db/schema";
 import { eq, inArray, and, asc } from "drizzle-orm";
 import { parseJson, AdminPayoutBatchSchema } from "@/lib/validation";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 // POST /api/admin/payouts/batch
 // Body: { requestIds: string[] }
@@ -20,6 +21,9 @@ export async function POST(request: NextRequest) {
   if (!session || session.user.role !== "admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+
+  const limited = await enforceRateLimit("authMutating", `u:${session.user.id}`);
+  if (limited) return limited;
 
   const parsed = await parseJson(request, AdminPayoutBatchSchema);
   if (!parsed.ok) return parsed.response;

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { hashIp, getSessionId, getDeviceType } from "@/lib/tracking";
 import { captureServerEvent } from "@/lib/posthog";
 import { ensureVisitorSession } from "@/lib/session";
+import { enforceRateLimit, clientIp } from "@/lib/rate-limit";
 
 export async function GET(
   request: NextRequest,
@@ -15,6 +16,13 @@ export async function GET(
   const userAgent = request.headers.get("user-agent") ?? "";
   const referrer = request.headers.get("referer") ?? "";
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+
+  // Rate-limit per IP. Click farms hammering this endpoint would
+  // otherwise inflate attribution counts and rack up Postgres writes.
+  // We still redirect on 429 (to "/") so a real browser hitting the
+  // limit still lands somewhere instead of seeing a JSON error.
+  const limited = await enforceRateLimit("referralClick", `ip:${clientIp(request)}`);
+  if (limited) return NextResponse.redirect(new URL("/", request.url));
 
   const affiliate = await db.query.affiliateProfiles.findFirst({
     where: eq(affiliateProfiles.code, code),
