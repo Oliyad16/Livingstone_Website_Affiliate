@@ -65,7 +65,7 @@ export async function GET() {
         parameters: {
           affiliateId: { type: "string", required: true },
           status: { type: "string", enum: ["active", "suspended", "pending"], optional: true },
-          commissionRateBps: { type: "number", description: "Rate in basis points (2000 = 20%)", optional: true },
+          commissionRateBps: { type: "number", description: "Rate in basis points (1500 = 15%)", optional: true },
         },
       },
       {

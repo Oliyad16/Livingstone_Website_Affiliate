@@ -4,7 +4,7 @@ import { AffiliateLandingPage } from "@/components/marketing/AffiliateLandingPag
 export const metadata: Metadata = {
   title: "Affiliate Program — Living Stone Solutions",
   description:
-    "Earn recurring commissions by referring clients to Living Stone Solutions. Up to 20% on every monthly payment, forever.",
+    "Earn recurring commissions by referring clients to Living Stone Solutions. 15% on every monthly payment.",
 };
 
 export default function Home() {

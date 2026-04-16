@@ -7,7 +7,7 @@ type Plan = "starter" | "growth" | "pro";
 /**
  * Resolves the commission amount in cents for a given affiliate + plan combination.
  * Checks for affiliate-specific rule first, then falls back to global default.
- * Rate is stored in basis points (2000 = 20%).
+ * Rate is stored in basis points (1500 = 15%).
  */
 export async function resolveCommission(
   affiliateId: string,
@@ -46,9 +46,9 @@ export async function resolveCommission(
     }));
 
   if (!rule) {
-    // Fallback: 20% of invoice amount
+    // Fallback: 15% of invoice amount
     return {
-      amountCents: Math.floor(invoiceAmountCents * 0.2),
+      amountCents: Math.floor(invoiceAmountCents * 0.15),
       ruleId: null,
     };
   }
