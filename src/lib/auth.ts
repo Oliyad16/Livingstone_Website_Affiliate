@@ -4,11 +4,34 @@ import { dash } from "@better-auth/infra";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 
+const authBaseUrl =
+  process.env.BETTER_AUTH_URL ??
+  process.env.NEXT_PUBLIC_APP_URL ??
+  "http://localhost:3000";
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
+function expandLocalOrigins(origin: string): string[] {
+  const url = new URL(origin);
+  if (url.hostname === "localhost") {
+    return [origin, `${url.protocol}//127.0.0.1${url.port ? `:${url.port}` : ""}`];
+  }
+  if (url.hostname === "127.0.0.1") {
+    return [origin, `${url.protocol}//localhost${url.port ? `:${url.port}` : ""}`];
+  }
+  return [origin];
+}
+
+const trustedOrigins = Array.from(
+  new Set(
+    [process.env.BETTER_AUTH_URL, process.env.NEXT_PUBLIC_APP_URL]
+      .filter((value): value is string => Boolean(value))
+      .flatMap(expandLocalOrigins)
+  )
+);
+
 export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL,
+  baseURL: authBaseUrl,
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {
@@ -47,9 +70,18 @@ export const auth = betterAuth({
       maxAge: 60 * 5, // 5 minutes
     },
   },
-  trustedOrigins: [process.env.NEXT_PUBLIC_APP_URL!],
+  trustedOrigins,
   plugins: [dash()],
 });
 
-export type Session = typeof auth.$Infer.Session;
-export type User = typeof auth.$Infer.Session.user;
+type AuthSession = typeof auth.$Infer.Session;
+type AuthUser = AuthSession["user"] & {
+  role: (typeof schema.userRoleEnum.enumValues)[number];
+};
+
+export type Session = Omit<AuthSession, "user"> & { user: AuthUser };
+export type User = Session["user"];
+
+export async function getAuthSession(headers: Headers): Promise<Session | null> {
+  return (await auth.api.getSession({ headers })) as Session | null;
+}

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { getAuthSession } from "@/lib/auth";
 
 const SESSION_COOKIE = "la_sid"; // visitor session id
 const ATTR_COOKIE = "la_ref";   // affiliate attribution code (30-day)
@@ -36,7 +36,7 @@ export async function proxy(request: NextRequest) {
   const isDashboard = isAdminRoute || isAffiliateRoute;
 
   if (isDashboard) {
-    const session = await auth.api.getSession({ headers: request.headers });
+    const session = await getAuthSession(request.headers);
     if (!session) {
       return NextResponse.redirect(new URL("/login", request.url));
     }

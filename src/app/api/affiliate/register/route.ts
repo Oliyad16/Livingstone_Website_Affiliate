@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { getAuthSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { affiliateProfiles, eventLog } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -15,7 +15,7 @@ function generateCode(name: string): string {
 
 // POST /api/affiliate/register — called after BetterAuth signup to create affiliate profile
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await getAuthSession(request.headers);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   // Idempotent: don't create duplicate profiles

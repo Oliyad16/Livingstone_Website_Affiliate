@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { signIn } from "@/lib/auth-client";
+import { authClient, signIn } from "@/lib/auth-client";
+import type { User } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,7 +24,10 @@ export function LoginForm() {
       setError(result.error.message ?? "Invalid credentials");
       setLoading(false);
     } else {
-      router.push("/affiliate");
+      const session = await authClient.getSession();
+      const user = session.data?.user as User | undefined;
+      const destination = user?.role === "admin" ? "/admin" : "/affiliate";
+      router.push(destination);
     }
   };
 

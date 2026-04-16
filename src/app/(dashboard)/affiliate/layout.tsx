@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { getAuthSession } from "@/lib/auth";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { LayoutDashboard, Link2, DollarSign, CreditCard, LogOut } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 
 export default async function AffiliateLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getAuthSession(await headers());
   if (!session) redirect("/login");
   if (session.user.role !== "affiliate" && session.user.role !== "admin") redirect("/");
 

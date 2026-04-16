@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { getAuthSession } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { MousePointer, DollarSign, Clock } from "lucide-react";
 
 export default async function AffiliateDashboard() {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getAuthSession(await headers());
   if (!session) redirect("/login");
 
   const affiliate = await db.query.affiliateProfiles.findFirst({

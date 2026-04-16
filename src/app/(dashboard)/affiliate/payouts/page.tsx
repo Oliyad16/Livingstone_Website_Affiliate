@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { getAuthSession } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -18,7 +18,7 @@ export default async function AffiliatePayouts({
   searchParams: Promise<Record<string, string>>;
 }) {
   const params = await searchParams;
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getAuthSession(await headers());
   if (!session) redirect("/login");
 
   const affiliate = await db.query.affiliateProfiles.findFirst({

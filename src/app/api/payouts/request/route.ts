@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { getAuthSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { payoutRequests, eventLog, affiliateProfiles, commissionLedger } from "@/lib/db/schema";
 import { eq, and, sum } from "drizzle-orm";
@@ -7,7 +7,7 @@ import { eq, and, sum } from "drizzle-orm";
 const MIN_PAYOUT_CENTS = 5000; // $50 minimum
 
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await getAuthSession(request.headers);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { amountCents } = await request.json();
