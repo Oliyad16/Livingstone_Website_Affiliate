@@ -17,3 +17,9 @@ process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_dummy"
 process.env.STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? "whsec_dummy";
 process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? "postgres://test:test@localhost:5432/test";
+
+// Make sure Sentry stays a no-op in tests even if a developer has a
+// DSN set in their shell. captureError() is allowed to fall through to
+// console.error; we just don't want network beacons during CI.
+delete process.env.SENTRY_DSN;
+delete process.env.NEXT_PUBLIC_SENTRY_DSN;

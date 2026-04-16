@@ -14,6 +14,7 @@ import {
 import { eq, inArray, and, asc } from "drizzle-orm";
 import { parseJson, AdminPayoutBatchSchema } from "@/lib/validation";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { captureError } from "@/lib/observability/capture";
 
 /**
  * POST /api/admin/payouts/batch
@@ -224,15 +225,19 @@ export async function POST(request: NextRequest) {
             initiated_by: session.user.id,
           },
         });
-      } catch {
-        // If even the reconciliation insert fails, log to the event
-        // stream as a last resort. We swallow this nested error so the
-        // outer loop continues — the operator will spot the issue from
-        // Stripe's side regardless.
-        console.error(
-          "[payout-batch] CRITICAL: failed to enqueue reconciliation row",
-          { transferId, payoutRequestId: req.id, originalError: errorMessage }
-        );
+      } catch (reconcileErr) {
+        // If even the reconciliation insert fails, log to Sentry as a
+        // last resort. We swallow this nested error so the outer loop
+        // continues — the operator will spot the issue from Stripe's
+        // side regardless, but we want the alert too.
+        captureError(reconcileErr, {
+          scope: "payout-batch.reconciliation-enqueue-failed",
+          severity: "critical",
+          stripeTransferId: transferId,
+          payoutRequestId: req.id,
+          batchId: batch.id,
+          originalError: errorMessage,
+        });
       }
       await db.insert(eventLog).values({
         eventName: "payout_reconciliation_required",

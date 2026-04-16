@@ -12,6 +12,7 @@ import {
 } from "@/lib/db/schema";
 import { eq, and, isNull, inArray, asc } from "drizzle-orm";
 import { stripe } from "@/lib/stripe";
+import { captureError } from "@/lib/observability/capture";
 
 // All write tools log to event_log with actor = "mcp_agent"
 const MCP_ACTOR = "mcp_agent";
@@ -221,11 +222,16 @@ export async function triggerPayoutBatch(args: { requestIds: string[] }) {
           errorMessage,
           metadata: { commission_ids: commissionIds, actor: MCP_ACTOR },
         });
-      } catch {
-        console.error(
-          "[mcp:trigger_payout_batch] CRITICAL: failed to enqueue reconciliation row",
-          { transferId, payoutRequestId: req.id, originalError: errorMessage }
-        );
+      } catch (reconcileErr) {
+        captureError(reconcileErr, {
+          scope: "mcp.trigger_payout_batch.reconciliation-enqueue-failed",
+          severity: "critical",
+          stripeTransferId: transferId,
+          payoutRequestId: req.id,
+          batchId: batch.id,
+          actor: MCP_ACTOR,
+          originalError: errorMessage,
+        });
       }
       await db.insert(eventLog).values({
         eventName: "payout_reconciliation_required",
