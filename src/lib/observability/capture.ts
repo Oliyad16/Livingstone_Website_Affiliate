@@ -19,6 +19,7 @@
  */
 
 import * as Sentry from "@sentry/nextjs";
+import { logger } from "@/lib/observability/logger";
 
 export type CaptureContext = Record<string, unknown>;
 
@@ -31,13 +32,10 @@ export type CaptureContext = Record<string, unknown>;
  *                Don't put PII here; use redacted IDs only.
  */
 export function captureError(err: unknown, context?: CaptureContext): void {
-  // Always log locally so dev / CI doesn't lose the trace when Sentry
-  // is disabled.
-  if (context) {
-    console.error("[capture]", err, context);
-  } else {
-    console.error("[capture]", err);
-  }
+  // Always log structured locally so dev / CI doesn't lose the trace
+  // when Sentry is disabled. pino's redact handles known-sensitive
+  // field names defensively.
+  logger.error({ err, ...(context ?? {}) }, "captureError");
 
   if (!process.env.SENTRY_DSN) return;
 

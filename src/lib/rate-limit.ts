@@ -1,6 +1,9 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { NextRequest, NextResponse } from "next/server";
+import { logger } from "@/lib/observability/logger";
+
+const log = logger.child({ scope: "rate-limit" });
 
 /**
  * Rate-limiting helpers backed by Upstash Redis.
@@ -10,8 +13,8 @@ import { NextRequest, NextResponse } from "next/server";
  * scraping), so we want different windows and budgets per route.
  *
  * Why fail-open: if Upstash is unreachable we'd rather degrade to
- * "no rate limit" than refuse all traffic. We log the failure (TODO:
- * once pino is wired in Week 1.9, replace console.warn). Failing
+ * "no rate limit" than refuse all traffic. The failure is logged via
+ * structured pino at warn level so dashboards can alert. Failing
  * closed for the public payment-adjacent endpoints would be a denial
  * of service we're inflicting on ourselves.
  *
@@ -29,8 +32,9 @@ function getRedis(): Redis | null {
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) {
     if (!warnedMissingEnv) {
-      console.warn(
-        "[rate-limit] UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN missing — rate limiting disabled."
+      log.warn(
+        { hasUrl: Boolean(url), hasToken: Boolean(token) },
+        "UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN missing — rate limiting disabled"
       );
       warnedMissingEnv = true;
     }
@@ -139,9 +143,13 @@ export async function checkRateLimit(
     const { success, limit, remaining, reset } = await limiter.limit(identifier);
     return { ok: success, limit, remaining, reset };
   } catch (err) {
-    console.warn(
-      `[rate-limit] check failed for ${key}/${identifier} — failing open`,
-      err instanceof Error ? err.message : err
+    log.warn(
+      {
+        err: err instanceof Error ? err.message : String(err),
+        limiter: key,
+        identifier,
+      },
+      "limiter check failed — failing open"
     );
     return { ok: true, limit: Infinity, remaining: Infinity, reset: 0 };
   }

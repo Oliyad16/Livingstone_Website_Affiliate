@@ -11,7 +11,10 @@ import {
 import { eq } from "drizzle-orm";
 import { resolveCommission } from "@/lib/commission";
 import { captureServerEvent } from "@/lib/posthog";
+import { logger } from "@/lib/observability/logger";
 import type Stripe from "stripe";
+
+const log = logger.child({ scope: "stripe-webhook" });
 
 // Disable body parsing — we need the raw body for Stripe signature verification
 export const dynamic = "force-dynamic";
@@ -84,7 +87,14 @@ async function handleSubscriptionCreated(sub: Stripe.Subscription) {
   const planItem = sub.items.data[0];
   const planNickname = resolvePlan(planItem?.price);
   if (!planNickname) {
-    console.warn("[webhook] could not resolve plan for subscription", sub.id, planItem?.price?.id);
+    log.warn(
+      {
+        subscriptionId: sub.id,
+        priceId: planItem?.price?.id,
+        nickname: planItem?.price?.nickname,
+      },
+      "could not resolve plan for subscription"
+    );
     await db.insert(eventLog).values({
       eventName: "subscription_created",
       clientId: client.id,
