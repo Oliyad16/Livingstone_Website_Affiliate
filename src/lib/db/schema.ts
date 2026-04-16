@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
@@ -70,7 +71,7 @@ export const users = pgTable("users", {
 
 // BetterAuth tables
 export const accounts = pgTable("accounts", {
-  id: uuid("id").primaryKey().defaultRandom(),
+  id: text("id").primaryKey().default(sql`gen_random_uuid()::text`),
   accountId: text("account_id").notNull(),
   providerId: text("provider_id").notNull(),
   userId: uuid("user_id")
@@ -88,7 +89,7 @@ export const accounts = pgTable("accounts", {
 });
 
 export const authSessions = pgTable("auth_sessions", {
-  id: uuid("id").primaryKey().defaultRandom(),
+  id: text("id").primaryKey().default(sql`gen_random_uuid()::text`),
   expiresAt: timestamp("expires_at").notNull(),
   token: text("token").notNull().unique(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -101,7 +102,7 @@ export const authSessions = pgTable("auth_sessions", {
 });
 
 export const verifications = pgTable("verifications", {
-  id: uuid("id").primaryKey().defaultRandom(),
+  id: text("id").primaryKey().default(sql`gen_random_uuid()::text`),
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
   expiresAt: timestamp("expires_at").notNull(),
